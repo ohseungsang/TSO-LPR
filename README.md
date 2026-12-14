@@ -55,6 +55,7 @@ TSO-LPR consists of four key components designed to improve recognition accuracy
 - **Character-Constrained Masking Augmentation (CMA)**  
   Randomly masks portions of license plate images while preserving sufficient visual evidence for each character, improving robustness to partial character degradation.
 
+---
 
 ## Results
 
@@ -70,7 +71,7 @@ Single-model exact-match accuracy (%) across three datasets:
 
 Our three-model ensemble ranked **1st** in the ICPR 2026 LRLPR competition with an official recognition rate of **82.13%**.
 
-
+---
 
 ## Repository Structure
 
@@ -88,6 +89,7 @@ TSO-LPR/
         └── attention.py   # Deformable attention implementation
 ```
 
+---
 
 ## Data Preparation
 
@@ -176,6 +178,7 @@ RodoSol-ALPR/
 
 </details>
 
+---
 
 ## Training
 
@@ -275,6 +278,7 @@ outputs/
 | `best_acc_model_Main.pt` | Best checkpoint from the main training stage |
 | `best_acc_model_RT_FT.pt` | Best checkpoint from the RT-FT stage |
 
+---
 
 ## Citation
 
@@ -282,6 +286,7 @@ outputs/
 TBD
 ```
 
+---
 
 ## Acknowledgments
 
