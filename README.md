@@ -35,7 +35,7 @@ TSO-LPR aims to accurately recognize license plate characters from severely degr
 ## Overview
 
 <p align="center">
-  <img src="figure/TSO-LPR" width="100%" alt="TSO-LPR Architecture">
+  <img src="figure/TSO-LPR.svg" width="100%" alt="TSO-LPR Architecture">
 </p>
 
 TSO-LPR consists of four key components designed to improve recognition accuracy under severe low-resolution conditions:
