@@ -18,6 +18,9 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Conference-AAAI%202027-blue" alt="AAAI 2027">
   <img src="https://img.shields.io/badge/ICPR%202026%20LRLPR%20Competition-1st%20Place-success" alt="ICPR 2026">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="Apache-2.0 License">
+  </a>
   <img src="https://img.shields.io/badge/Framework-PyTorch-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch">
 </p>
 
