@@ -58,7 +58,6 @@ Single-model exact-match accuracy (%) across three datasets:
 | OCR-only (GP-LPR) | 62.93 | 33.46 | 31.11 |
 | SR/OCR two-stage (MambaIRv2 + GP-LPR)  | 72.07 | 54.56 | 51.11 |
 | **TSO-LPR** | **81.57** | **63.02** | **73.43** |
-|
 
 
 
