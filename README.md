@@ -69,7 +69,7 @@ Single-model exact-match accuracy (%) across three datasets:
 
 
 
-Our three-model ensemble ranked **1st** in the ICPR 2026 LRLPR competition with an official recognition rate of **82.13%**.
+🥇 Our three-model ensemble ranked **1st** in the ICPR 2026 LRLPR competition with an official recognition rate of **82.13%**.
 
 ---
 
@@ -288,7 +288,7 @@ TBD
 
 ---
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 Our implementation builds upon the following works:
 
