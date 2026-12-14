@@ -35,7 +35,7 @@ TSO-LPR aims to accurately recognize license plate characters from severely degr
 
 ---
 
-## Overview
+## 🔍 Overview
 
 <p align="center">
   <img src="figure/TSO-LPR.svg" width="100%" alt="TSO-LPR Architecture">
@@ -57,7 +57,7 @@ TSO-LPR consists of four key components designed to improve recognition accuracy
 
 ---
 
-## Results
+## 📊 Results
 
 Single-model exact-match accuracy (%) across three datasets:
 
@@ -73,7 +73,7 @@ Our three-model ensemble ranked **1st** in the ICPR 2026 LRLPR competition with 
 
 ---
 
-## Repository Structure
+## 📂 Repository Structure
 
 ```text
 TSO-LPR/
@@ -91,7 +91,7 @@ TSO-LPR/
 
 ---
 
-## Data Preparation
+## 🧩 Data Preparation
 
 Download the datasets from their official repositories and organize them as shown below. Set `--data_path` to the corresponding dataset root directory.
 
@@ -180,7 +180,7 @@ RodoSol-ALPR/
 
 ---
 
-## Training
+## 🚀 Training
 
 ### Training Example
 Download compatible MambaIRv2 classical SR Base ×2 pretrained weights from the [upstream releases](https://github.com/csguoh/MambaIR/releases).
@@ -280,7 +280,7 @@ outputs/
 
 ---
 
-## Citation
+## 📚 Citation
 
 ```bibtex
 TBD
@@ -288,7 +288,7 @@ TBD
 
 ---
 
-## Acknowledgments
+## 🙏 Acknowledgments
 
 Our implementation builds upon the following works:
 
