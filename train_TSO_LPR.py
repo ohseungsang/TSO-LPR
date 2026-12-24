@@ -9,6 +9,16 @@ from torch.utils.data import DataLoader
 
 from utils.utils import *
 from model.tso_lpr import TSO_LPR
+from accel.trainer import FastTrainer, autocast, prepare
+
+### Input views of each image: LR and down-sampled HR, or only LR with --lr_only
+def cat_views(lr_view, hr_view, args):
+    return lr_view if args.lr_only else torch.cat([lr_view, hr_view], dim=0)
+
+def build_optimizer(model, lr, args):
+    # capturable: the step counter lives on the GPU, as CUDA graphs require
+    extra = dict(fused=True, capturable=True) if args.fast else {}
+    return torch.optim.Adam(model.parameters(), lr=lr, weight_decay=args.weight_decay, **extra)
 
 ### TRAIN ###
 def Main_Train(student_model,teacher_model,train_loader,test_loader,optimizer, score_file, args, ):
@@ -16,10 +26,14 @@ def Main_Train(student_model,teacher_model,train_loader,test_loader,optimizer, s
     max_epoch = 0
     
     ### Train Start
+    trainer = FastTrainer(student_model, teacher_model, train_loader, optimizer, args) if args.fast else None
     score_file.write(f"====== Main Train Start ====== \n")
     for epoch in range(args.num_epochs):
         start = time.time()
-        train_acc = Train_Epoch(student_model,teacher_model, train_loader, optimizer, epoch, args, )
+        if args.fast:
+            train_acc = trainer.run_epoch()
+        else:
+            train_acc = Train_Epoch(student_model,teacher_model, train_loader, optimizer, epoch, args, )
         test_acc  = Test(student_model, test_loader, args, )
         end = time.time()
         score_file.write(f"[EPOCH: {epoch+1}] train_acc={train_acc : .4f} | test_acc={test_acc : .4f} | time : {(end-start)/60:.2f}(min) \n")
@@ -33,6 +47,8 @@ def Main_Train(student_model,teacher_model,train_loader,test_loader,optimizer, s
             score_file.flush()
     
     ### Train Finish
+    if args.fast:
+        trainer.close()
     score_file.write('====== Main Train Finish ======\n')
     score_file.write(f'Best ACC = {max_acc} (epoch:{max_epoch})\n\n\n')
     score_file.flush()
@@ -50,9 +66,9 @@ def Train_Epoch(student, teacher, train_loader, optimizer, epoch, args, ):
     student.train()
     teacher.eval()
     for lr_img, degrade_hr_img, down_hr_img, hr_img, label in tqdm(train_loader, total=len(train_loader), desc='Train'):        
-        total_lr_img = torch.cat([lr_img, degrade_hr_img], dim=0).to(args.device)
-        total_hr_img = torch.cat([hr_img, hr_img], dim=0).to(args.device)
-        total_label  = torch.cat([label, label], dim=0).to(args.device)
+        total_lr_img = cat_views(lr_img, degrade_hr_img, args).to(args.device)
+        total_hr_img = cat_views(hr_img, hr_img, args).to(args.device)
+        total_label  = cat_views(label, label, args).to(args.device)
 
         sr_img, preds, lr_ocr_feature = student(total_lr_img)
 
@@ -65,7 +81,7 @@ def Train_Epoch(student, teacher, train_loader, optimizer, epoch, args, ):
                 teacher_param.mul_(0.99).add_(student_param.detach(), alpha=1.0 - 0.99)
                 
             # Get Teacher Guidance
-            total_down_hr_img = torch.cat([down_hr_img, down_hr_img], dim=0).to(args.device)
+            total_down_hr_img = cat_views(down_hr_img, down_hr_img, args).to(args.device)
             with torch.no_grad():
                 _, hr_logits, hr_ocr_feature = teacher(total_down_hr_img)
             
@@ -96,7 +112,7 @@ def Train_Epoch(student, teacher, train_loader, optimizer, epoch, args, ):
         pred_ids = preds.argmax(dim=2)
         train_correct += (pred_ids == total_label).all(dim=1).sum().float()
 
-        num_total += 2*lr_img.size(0)
+        num_total += total_lr_img.size(0)
     
     return (train_correct / num_total).item()
 
@@ -106,10 +122,14 @@ def RT_FT(model,train_loader,test_loader,optimizer, score_file, args, ):
     max_epoch = 0
     
     ### Train Start
+    trainer = FastTrainer(model, None, train_loader, optimizer, args) if args.fast else None
     score_file.write(f"====== RT-FT Start ====== \n")
     for epoch in range(args.num_epochs_rtft):
         start = time.time()
-        train_acc = RT_FT_Epoch(model, train_loader, optimizer, epoch, args, )
+        if args.fast:
+            train_acc = trainer.run_epoch()
+        else:
+            train_acc = RT_FT_Epoch(model, train_loader, optimizer, epoch, args, )
         test_acc  = Test(model, test_loader, args, )
         end = time.time()
         score_file.write(f"[EPOCH: {epoch+1}] train_acc={train_acc : .4f} | test_acc={test_acc : .4f} | time : {(end-start)/60:.2f}(min) \n")
@@ -123,6 +143,8 @@ def RT_FT(model,train_loader,test_loader,optimizer, score_file, args, ):
             score_file.flush()
     
     ### Train Finish
+    if args.fast:
+        trainer.close()
     score_file.write('====== RT-FT Finish ======\n')
     score_file.write(f'Best ACC = {max_acc} (epoch:{max_epoch})')
     score_file.flush()
@@ -136,8 +158,8 @@ def RT_FT_Epoch(model, train_loader, optimizer, epoch, args, ):
 
     model.train()
     for lr_img, degrade_hr_img, down_hr_img, hr_img, label in tqdm(train_loader, total=len(train_loader), desc='Train'):        
-        total_lr_img = torch.cat([lr_img, degrade_hr_img], dim=0).to(args.device)
-        total_label  = torch.cat([label, label], dim=0).to(args.device)
+        total_lr_img = cat_views(lr_img, degrade_hr_img, args).to(args.device)
+        total_label  = cat_views(label, label, args).to(args.device)
 
         _, preds, _ = model(total_lr_img)
 
@@ -155,7 +177,7 @@ def RT_FT_Epoch(model, train_loader, optimizer, epoch, args, ):
         pred_ids = preds.argmax(dim=2)
         train_correct += (pred_ids == total_label).all(dim=1).sum().float()
 
-        num_total += 2*lr_img.size(0)
+        num_total += total_lr_img.size(0)
     
     return (train_correct / num_total).item()
 
@@ -173,7 +195,9 @@ def Test(model, test_loader, args, ):
             img   = img.view(batch_size * num_views, c, h, w).to(args.device)
             label = label.to(args.device)
     
-            _, preds, _ = model(img)
+            with autocast(args):
+                _, preds, _ = model(img)
+            preds = preds.float()
 
             # logit sum within track (5 views)
             preds = preds.view(batch_size, num_views, args.K, -1).sum(dim=1) # [B, K, C]
@@ -219,6 +243,11 @@ if __name__ == '__main__':
     parser.add_argument('--K', type=int, default=7)
     parser.add_argument('--alphabet', type=str, default="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
+    ### Speed
+    parser.add_argument('--fast', action='store_true', help='bf16, torch.compile, data on the GPU and CUDA graphs')
+    parser.add_argument('--cuda_kernels', action='store_true', help='with --fast: custom CUDA kernels for the SR module (make -C accel/kernels)')
+    parser.add_argument('--lr_only', action='store_true', help='the student only sees the LR images, not the down-sampled HR ones')
+
     ### Train Data
     parser.add_argument('--data', type=str, default='LRLPR-26') #LRLPR-26, UFPR-SR-Plates, RodoSol-ALPR, 
     parser.add_argument('--data_path', type=str, default=None)
@@ -232,6 +261,8 @@ if __name__ == '__main__':
     parser.add_argument('--SR_pretrained_path', type=str, default=None)
 
     args = parser.parse_args()
+    if args.cuda_kernels and not args.fast:
+        parser.error('--cuda_kernels needs --fast')
 
     ### Make experiment reproducible
     random.seed(args.seed)
@@ -289,11 +320,14 @@ if __name__ == '__main__':
         student_model = TSO_LPR(args).to(args.device)
         checkpoint = torch.load(args.SR_pretrained_path, map_location=torch.device(args.device))
         student_model.SR_module.load_state_dict(checkpoint["params"])
-        optimizer     = torch.optim.Adam(student_model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+        optimizer     = build_optimizer(student_model, args.lr, args)
         ### Teacher model
         teacher_model = TSO_LPR(args).to(args.device)
         for p in teacher_model.parameters():
             p.requires_grad = False
+        if args.fast:
+            prepare(student_model, args)
+            prepare(teacher_model, args)
 
         ### save experiment information
         score_file.write(f"### Model Information ### \n")
@@ -324,7 +358,9 @@ if __name__ == '__main__':
         model      = TSO_LPR(args).to(args.device)
         checkpoint = torch.load(args.model_path)
         model.load_state_dict(checkpoint["model"])
-        optimizer  = torch.optim.Adam(model.parameters(), lr=args.lr_rtft, weight_decay=args.weight_decay)
+        if args.fast:
+            prepare(model, args)
+        optimizer  = build_optimizer(model, args.lr_rtft, args)
 
         ### save experiment information
         score_file.write(f"### Model Information ### \n")
@@ -356,11 +392,14 @@ if __name__ == '__main__':
         student_model = TSO_LPR(args).to(args.device)
         checkpoint = torch.load(args.SR_pretrained_path, map_location=torch.device(args.device))
         student_model.SR_module.load_state_dict(checkpoint["params"])
-        optimizer     = torch.optim.Adam(student_model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+        optimizer     = build_optimizer(student_model, args.lr, args)
         ### Teacher model
         teacher_model = TSO_LPR(args).to(args.device)
         for p in teacher_model.parameters():
             p.requires_grad = False
+        if args.fast:
+            prepare(student_model, args)
+            prepare(teacher_model, args)
 
         ### save experiment information
         score_file.write(f"### Model Information ### \n")
@@ -387,7 +426,7 @@ if __name__ == '__main__':
 
         checkpoint = torch.load(f'{model_save_path}/best_acc_model_Main.pt')
         student_model.load_state_dict(checkpoint["model"])
-        optimizer  = torch.optim.Adam(student_model.parameters(), lr=args.lr_rtft, weight_decay=args.weight_decay)
+        optimizer  = build_optimizer(student_model, args.lr_rtft, args)
         
         score_file.write(f"### Train Information ### \n")
         score_file.write(f"learing rate : {args.lr_rtft} \n")
