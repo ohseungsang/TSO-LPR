@@ -80,6 +80,8 @@ TSO-LPR/
 ├── train_TSO_LPR.py       # Training, fine-tuning, and evaluation
 ├── utils/
 │   └── utils.py           # Data loading, preprocessing, and augmentation
+├── accel/                 # Optional fast training (--fast, --cuda_kernels)
+├── tests/                 # Checks that the fast paths match the original code
 └── model/
     ├── tso_lpr.py         # TSO-LPR framework integrating SR and OCR
     ├── mambairv2.py       # Super-resolution backbone (MambaIRv2)
@@ -229,6 +231,9 @@ python train_TSO_LPR.py \
 | `--ph` | `0.25` | Height-wise masking ratio |
 | `--K` | `7` | Number of characters per license plate |
 | `--alphabet` | `0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ` | Character vocabulary |
+| `--fast` | off | bf16, `torch.compile`, data on the GPU, and CUDA graphs |
+| `--cuda_kernels` | off | With `--fast`: custom CUDA kernels for the SR module |
+| `--lr_only` | off | The student only sees LR images, not down-sampled HR ones |
 
 ### Training Modes
 
@@ -256,6 +261,17 @@ The following settings are used in the paper:
 | OD loss weight | 0.1 | 0.1 | 0.1 |
 
 </details>
+
+### Fast Training
+
+`--fast` runs the same training several times faster. Checkpoints are interchangeable with the default mode.
+
+```bash
+make -C accel/kernels        # optional, needs nvcc: builds the kernels used by --cuda_kernels
+python train_TSO_LPR.py --fast --cuda_kernels ...   # same arguments as above
+```
+
+See [accel/README.md](accel/README.md) for what each option does, measured speed, and limitations.
 
 ### Training Outputs
 
