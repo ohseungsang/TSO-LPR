@@ -22,11 +22,8 @@ from basicsr.utils.registry import ARCH_REGISTRY
 from einops import rearrange, repeat
 
 def index_reverse(index):
-    index_r = torch.zeros_like(index)
-    ind = torch.arange(0, index.shape[-1]).to(index.device)
-    for i in range(index.shape[0]):
-        index_r[i, index[i, :]] = ind
-    return index_r
+    ind = torch.arange(index.shape[-1], device=index.device).expand_as(index)
+    return torch.empty_like(index).scatter_(-1, index, ind)
 
 
 def semantic_neighbor(x, index):
@@ -191,23 +188,18 @@ class WindowAttention(nn.Module):
         qkv = qkv.reshape(b_, n, 3, self.num_heads, c // self.num_heads).permute(2, 0, 3, 1, 4).contiguous()
         q, k, v = qkv[0], qkv[1], qkv[2]  # make torchscript happy (cannot use tensor as tuple)
 
-        q = q * self.scale
-        attn = (q @ k.transpose(-2, -1))
-
         relative_position_bias = self.relative_position_bias_table[rpi.view(-1)].view(
             self.window_size[0] * self.window_size[1], self.window_size[0] * self.window_size[1], -1)  # Wh*Ww,Wh*Ww,nH
         relative_position_bias = relative_position_bias.permute(2, 0, 1).contiguous()  # nH, Wh*Ww, Wh*Ww
-        attn = attn + relative_position_bias.unsqueeze(0)
+        attn_bias = relative_position_bias.unsqueeze(0)
 
         if mask is not None:
             nw = mask.shape[0]
-            attn = attn.view(b_ // nw, nw, self.num_heads, n, n) + mask.unsqueeze(1).unsqueeze(0)
-            attn = attn.view(-1, self.num_heads, n, n)
-            attn = self.softmax(attn)
-        else:
-            attn = self.softmax(attn)
+            attn_bias = (attn_bias + mask.unsqueeze(1)).repeat(b_ // nw, 1, 1, 1)
 
-        x = (attn @ v).transpose(1, 2).reshape(b_, n, c)
+        # softmax(q @ k^T * scale + attn_bias) @ v
+        x = F.scaled_dot_product_attention(q, k, v, attn_mask=attn_bias.to(q.dtype), scale=self.scale)
+        x = x.transpose(1, 2).reshape(b_, n, c)
         x = self.proj(x)
         return x
 
@@ -840,6 +832,7 @@ class MambaIRv2(nn.Module):
         self.num_features = embed_dim
         self.mlp_ratio = mlp_ratio
         self.window_size = window_size
+        self.attn_masks = {}
 
         # split image into non-overlapping patches
         self.patch_embed = PatchEmbed(
@@ -1008,7 +1001,10 @@ class MambaIRv2(nn.Module):
         self.mean = self.mean.type_as(x)
         x = (x - self.mean) * self.img_range
 
-        attn_mask = self.calculate_mask([h, w]).to(x.device)
+        # The mask only depends on the image size
+        if (h, w, x.device) not in self.attn_masks:
+            self.attn_masks[h, w, x.device] = self.calculate_mask([h, w]).to(x.device)
+        attn_mask = self.attn_masks[h, w, x.device]
         params = {'attn_mask': attn_mask, 'rpi_sa': self.relative_position_index_SA}
 
         if self.upsampler == 'pixelshuffle':
